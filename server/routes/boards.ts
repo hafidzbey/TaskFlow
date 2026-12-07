@@ -6,6 +6,8 @@ import { db } from '../db';
 import { boards, boardMembers, users, tasks, activities } from '../db/schema';
 import { requireAuth, getSession, recordActivity } from '../auth';
 
+const PRIORITIES = ['low', 'medium', 'high'] as const;
+
 const router = Router();
 const nanoid = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 8);
 
@@ -92,6 +94,92 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
   });
 
   res.json({ boards: result });
+});
+
+// GET /api/boards/overview — cross-board analytics (define before :id)
+router.get('/overview', requireAuth, async (req: Request, res: Response) => {
+  const session = getSession(req)!;
+
+  const memberships = await db
+    .select({ boardId: boardMembers.boardId })
+    .from(boardMembers)
+    .where(eq(boardMembers.userId, session.userId));
+  const boardIds = memberships.map((m) => m.boardId);
+
+  if (boardIds.length === 0) {
+    res.json({
+      totals: { boards: 0, tasks: 0, done: 0, doing: 0, todo: 0, overdue: 0 },
+      byPriority: [],
+      completionTrend: [],
+      perBoard: [],
+    });
+    return;
+  }
+
+  const rows = await db
+    .select({
+      boardId: tasks.boardId,
+      status: tasks.status,
+      priority: tasks.priority,
+      completedAt: tasks.completedAt,
+      createdAt: tasks.createdAt,
+    })
+    .from(tasks)
+    .where(inArray(tasks.boardId, boardIds));
+
+  const boardRows = await db
+    .select({ id: boards.id, name: boards.name, emoji: boards.emoji })
+    .from(boards)
+    .where(inArray(boards.id, boardIds));
+
+  const now = new Date();
+  const done = rows.filter((r) => r.status === 'done').length;
+  const doing = rows.filter((r) => r.status === 'doing').length;
+  const todo = rows.filter((r) => r.status === 'todo').length;
+  // Overdue: not done and created > 14 days ago (no due date field tracked)
+  const overdue = rows.filter(
+    (r) => r.status !== 'done' &&
+      (now.getTime() - r.createdAt.getTime()) / 86400000 > 14
+  ).length;
+
+  const totals = {
+    boards: boardIds.length,
+    tasks: rows.length,
+    done,
+    doing,
+    todo,
+    overdue,
+  };
+
+  const byPriority = PRIORITIES.map((p) => ({
+    priority: p,
+    count: rows.filter((r) => r.priority === p).length,
+  }));
+
+  // Completion trend last 14 days
+  const completionTrend: { day: string; completed: number }[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    const completed = rows.filter(
+      (r) => r.completedAt && r.completedAt.toISOString().slice(0, 10) === key
+    ).length;
+    completionTrend.push({ day: key.slice(5), completed });
+  }
+
+  const perBoard = boardRows.map((b) => {
+    const bRows = rows.filter((r) => r.boardId === b.id);
+    const bDone = bRows.filter((r) => r.status === 'done').length;
+    return {
+      name: `${b.emoji} ${b.name}`,
+      total: bRows.length,
+      done: bDone,
+      completionRate: bRows.length > 0 ? Math.round((bDone / bRows.length) * 100) : 0,
+    };
+  });
+
+  res.json({ totals, byPriority, completionTrend, perBoard });
 });
 
 // GET /api/boards/:id — board detail: members, tasks, activity feed

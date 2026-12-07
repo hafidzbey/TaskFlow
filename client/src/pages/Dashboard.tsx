@@ -1,17 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+} from 'recharts';
+import {
   api,
   getToken,
   setToken,
   type User,
   type BoardSummary,
+  type Overview,
 } from '../lib/api';
+
+const BRAND = '#6366f1';
+const PRIORITY_COLORS: Record<string, string> = {
+  low: '#34d399',
+  medium: '#fbbf24',
+  high: '#f87171',
+};
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(null);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
@@ -21,9 +45,14 @@ export default function Dashboard() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [me, boardData] = await Promise.all([api.me(), api.listBoards()]);
+      const [me, boardData, ov] = await Promise.all([
+        api.me(),
+        api.listBoards(),
+        api.overview(),
+      ]);
       setUser(me.user);
       setBoards(boardData.boards);
+      setOverview(ov);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load.');
     } finally {
@@ -201,6 +230,147 @@ export default function Dashboard() {
             Join
           </button>
         </form>
+
+        {/* Cross-board overview */}
+        {overview && overview.totals.tasks > 0 && (
+          <section className="mt-6 rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold text-gray-900">
+                  Task overview
+                </h3>
+                <p className="text-sm text-gray-600">
+                  Across {overview.totals.boards} board
+                  {overview.totals.boards !== 1 ? 's' : ''} ·{' '}
+                  {overview.totals.done} of {overview.totals.tasks} tasks done
+                </p>
+              </div>
+              <span className="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">
+                Last 14 days
+              </span>
+            </div>
+
+            {/* KPI mini cards */}
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-brand-600">
+                  {overview.totals.tasks}
+                </div>
+                <div className="text-xs text-gray-500">Total tasks</div>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-emerald-600">
+                  {overview.totals.done}
+                </div>
+                <div className="text-xs text-gray-500">Completed</div>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-amber-600">
+                  {overview.totals.doing}
+                </div>
+                <div className="text-xs text-gray-500">In progress</div>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-red-600">
+                  {overview.totals.overdue}
+                </div>
+                <div className="text-xs text-gray-500">Overdue</div>
+              </div>
+            </div>
+
+            <div className="mt-5 grid gap-6 lg:grid-cols-3">
+              {/* Completion trend */}
+              <div className="lg:col-span-2">
+                <h4 className="text-sm font-semibold text-gray-700">
+                  Completion trend
+                </h4>
+                <div className="mt-2 h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={overview.completionTrend}>
+                      <defs>
+                        <linearGradient id="tg" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={BRAND} stopOpacity={0.35} />
+                          <stop offset="100%" stopColor={BRAND} stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="day" tick={{ fontSize: 10 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Area
+                        type="monotone"
+                        dataKey="completed"
+                        stroke={BRAND}
+                        strokeWidth={2}
+                        fill="url(#tg)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* By priority */}
+              <div>
+                <h4 className="text-sm font-semibold text-gray-700">
+                  By priority
+                </h4>
+                <div className="mt-2 h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={overview.byPriority}
+                        dataKey="count"
+                        nameKey="priority"
+                        innerRadius={45}
+                        outerRadius={75}
+                        paddingAngle={3}
+                      >
+                        {overview.byPriority.map((p) => (
+                          <Cell
+                            key={p.priority}
+                            fill={PRIORITY_COLORS[p.priority] ?? BRAND}
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            {/* Per-board completion */}
+            {overview.perBoard.length > 0 && (
+              <div className="mt-6">
+                <h4 className="text-sm font-semibold text-gray-700">
+                  Completion by board
+                </h4>
+                <div className="mt-2 h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={overview.perBoard.map((b) => ({
+                        name: b.name,
+                        rate: b.completionRate,
+                      }))}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis
+                        allowDecimals={false}
+                        domain={[0, 100]}
+                        tick={{ fontSize: 11 }}
+                        tickFormatter={(v: number) => `${v}%`}
+                      />
+                      <Tooltip formatter={(v: number) => `${v}%`} />
+                      <Bar dataKey="rate" fill={BRAND} radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {boards.length === 0 ? (
           <div className="mt-6 rounded-3xl border border-dashed border-gray-200 bg-white p-12 text-center">

@@ -101,6 +101,20 @@ export interface Analytics {
   trend: { day: string; completed: number }[];
 }
 
+export interface Overview {
+  totals: {
+    boards: number;
+    tasks: number;
+    done: number;
+    doing: number;
+    todo: number;
+    overdue: number;
+  };
+  byPriority: { priority: Priority; count: number }[];
+  completionTrend: { day: string; completed: number }[];
+  perBoard: { name: string; total: number; done: number; completionRate: number }[];
+}
+
 export const STATUSES: Status[] = ['todo', 'doing', 'done'];
 export const STATUS_LABELS: Record<Status, string> = {
   todo: 'To Do',
@@ -137,6 +151,7 @@ export const api = {
   me: () => request<{ user: User }>('/auth/me'),
 
   listBoards: () => request<{ boards: BoardSummary[] }>('/boards'),
+  overview: () => request<Overview>('/boards/overview'),
   createBoard: (body: { name: string; description?: string; emoji?: string }) =>
     request<{ board: BoardSummary }>('/boards', {
       method: 'POST',
