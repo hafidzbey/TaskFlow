@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-gray-50 text-gray-900 antialiased;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+/* Avatar colors */
+.avatar-indigo { @apply bg-indigo-100 text-indigo-700; }
+.avatar-emerald { @apply bg-emerald-100 text-emerald-700; }
+.avatar-rose { @apply bg-rose-100 text-rose-700; }
+.avatar-amber { @apply bg-amber-100 text-amber-700; }
+.avatar-sky { @apply bg-sky-100 text-sky-700; }
+.avatar-violet { @apply bg-violet-100 text-violet-700; }
+.avatar-teal { @apply bg-teal-100 text-teal-700; }
+.avatar-orange { @apply bg-orange-100 text-orange-700; }
+
+/* Priority badges */
+.prio-high { @apply bg-rose-100 text-rose-700; }
+.prio-medium { @apply bg-amber-100 text-amber-700; }
+.prio-low { @apply bg-sky-100 text-sky-700; }
+
+/* Drag & drop */
+.task-card {
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.task-card:hover {
+  box-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.2);
+}
+.task-card.dragging {
+  opacity: 0.5;
+  transform: rotate(1.5deg);
+}
+.drop-zone-active {
+  @apply bg-brand-50 border-brand-300;
+}
