@@ -3,8 +3,18 @@ import jwt from 'jsonwebtoken';
 import type { Request, Response, NextFunction } from 'express';
 import type { User } from './db/schema';
 
-const JWT_SECRET =
-  process.env.JWT_SECRET || 'taskflow-dev-secret-change-in-production';
+const JWT_SECRET = (() => {
+  const secret = process.env.JWT_SECRET;
+  if (secret && secret.trim()) return secret;
+  // Production must never sign tokens with a predictable fallback secret —
+  // an attacker who knows the pattern could forge tokens for any account.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'JWT_SECRET is required in production. Set a strong random value before starting the server.'
+    );
+  }
+  return 'taskflow-dev-secret-change-in-production';
+})();
 const TOKEN_TTL = '30d';
 
 export interface SessionPayload {
